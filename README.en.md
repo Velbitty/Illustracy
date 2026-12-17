@@ -9,7 +9,8 @@ A program that takes a single finished illustration and **splits it back into ma
 >
 > Never use this program on images you did not create.
 
-- No installation, no internet connection, no cost.
+- No installation or internet connection is required.
+- Only people running the unmodified program alone for their own private, non-commercial purposes may do so free of charge. All other uses, including use for a group, for work or for commercial purposes, require a paid agreement in advance. See [LICENSE.md](LICENSE.md) for the full scope and exceptions.
 - Your image never leaves your computer.
 - Test pictures: in this document, "AI-generated pictures" (AI-generated pixiv pictures) are pictures the user collected from pixiv; they were generated from AI prompts, not drawn by people. "Synthetic pictures" are drawn in code so that the ground truth is known. There are no results measured on human-drawn pictures alone.
 - Resolving power: **17.52× version 0.1** (0.61g = 0.61f = 0.61c = 0.59i = 0.60b = 0.60c, 95% CI 11.87–29.98×; measured by the rate of wrongly separated character · background on 185 pictures with ground truth. 177 of the 185 are synthetic; on the 8 AI-generated pictures alone it is 4.06× version 0.1. 140 of the 185 differ from 0.54 (14.80×, re-measured with the released app as it is — see the 0.55 correction in 12): improved 68 · worsened 72. 0.56 · 0.57 · 0.58 · 0.59e · 0.59h · 0.59i · 0.60b · 0.60c · 0.61c · 0.61f · 0.61g leave the 'Background' layer unchanged, so the background maps of the 185 pictures are byte-identical to 0.55 and the value is the same (0.60b · 0.61c confirmed on the 177 pictures that could be regenerated; the main core of 0.60c, which makes every layer outside the roughs, is character-for-character the same as 0.60b's; the cores of 0.61f · 0.61g are character-for-character the same as 0.61c's), 11).
@@ -79,7 +80,7 @@ If the program finds a face in the picture (also in PNGs with a transparent back
 ### What do I need?
 
 - A browser (Chrome, Edge, Firefox, Safari)
-- Nothing else: no internet, installation, account, or cost.
+- No internet connection, installation or account is required. See Article 02 of [LICENSE.md](LICENSE.md) for free personal use.
 
 ### How to use it
 
@@ -983,7 +984,7 @@ Problems that came up while verifying with AI-generated pictures during developm
 - **Lightly painted layers**: multiply · screen layers are stored with the smallest possible alpha, so they look like layers an artist painted lightly and are easy to keep working on.
 - **Many cues for background decisions**: border connection, line density, how much lines enclose a place, sharpness (focus), color distributions learned per picture, and face positions are used in turn, and cut-off character parts are picked out. At the end, remaining background is removed further only when a statistical formula and a small neural network agree (0.49). Faces are found with rules and averaged patterns, without a trained model.
 - **Precise manual correction**: a brush and loop that do not cross lines and part boundaries. Even after corrections, the composite stays identical to the original.
-- **Offline, free**: no installation · server · paid services. The only outside code is the cutout model (Apache-2.0) and its runtime ONNX Runtime Web (MIT), both built into the app file. The picture never leaves the computer.
+- **Offline operation** — No installation or server connection is needed. Individual use under Article 02 is free. The only outside code is the cutout model (Apache-2.0) and its runtime ONNX Runtime Web (MIT), both built into the app file. The picture never leaves the computer.
 - **A PSD writer built from scratch**: folders, clipping, blend modes, Korean names, merged image. Verified with two independent PSD parsers.
 - **Deterministic results**: the same picture with the same settings always gives the same result.
 - **Fast**: usually 4–9 seconds for pictures with a long side around 1200px, around 15 seconds for 2048px pictures (on the computer used for verification).
