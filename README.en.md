@@ -10,7 +10,7 @@ A program that takes a single finished illustration and **splits it back into ma
 > Never use this program on images you did not create.
 
 - No installation or internet connection is required.
-- Only people running the unmodified program alone for their own private, non-commercial purposes may do so free of charge. All other uses, including use for a group, for work or for commercial purposes, require a paid agreement in advance. See [LICENSE.md](LICENSE.md) for the full scope and exceptions.
+- Individual, private, non-commercial use and source code analysis are free. Business, group and commercial use, including work by freelancers and sole proprietors, requires a paid license in advance. Reverse engineering is prohibited even with a paid license. See [LICENSE.md](LICENSE.md) for the full scope and exceptions.
 - Your image never leaves your computer.
 - Test pictures: in this document, "AI-generated pictures" (AI-generated pixiv pictures) are pictures the user collected from pixiv; they were generated from AI prompts, not drawn by people. "Synthetic pictures" are drawn in code so that the ground truth is known. There are no results measured on human-drawn pictures alone.
 - Resolving power: **17.52× version 0.1** (0.61g = 0.61f = 0.61c = 0.59i = 0.60b = 0.60c, 95% CI 11.87–29.98×; measured by the rate of wrongly separated character · background on 185 pictures with ground truth. 177 of the 185 are synthetic; on the 8 AI-generated pictures alone it is 4.06× version 0.1. 140 of the 185 differ from 0.54 (14.80×, re-measured with the released app as it is — see the 0.55 correction in 12): improved 68 · worsened 72. 0.56 · 0.57 · 0.58 · 0.59e · 0.59h · 0.59i · 0.60b · 0.60c · 0.61c · 0.61f · 0.61g leave the 'Background' layer unchanged, so the background maps of the 185 pictures are byte-identical to 0.55 and the value is the same (0.60b · 0.61c confirmed on the 177 pictures that could be regenerated; the main core of 0.60c, which makes every layer outside the roughs, is character-for-character the same as 0.60b's; the cores of 0.61f · 0.61g are character-for-character the same as 0.61c's), 11).
@@ -80,7 +80,7 @@ If the program finds a face in the picture (also in PNGs with a transparent back
 ### What do I need?
 
 - A browser (Chrome, Edge, Firefox, Safari)
-- No internet connection, installation or account is required. See Article 02 of [LICENSE.md](LICENSE.md) for free personal use.
+- No internet connection, installation or account is required. See Articles 02 and 04 of [LICENSE.md](LICENSE.md) for free personal use.
 
 ### How to use it
 
