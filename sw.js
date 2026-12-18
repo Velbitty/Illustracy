@@ -1,109 +1,93 @@
-/* Project-local PWA cache. Offline launches display a connection notice. */
+/* Install bundle. Cache only named application assets, never user requests. */
 'use strict';
-const VERSION = "8090b4bf59c4f032";
+const VERSION = "d9e27ea23fcfacb2";
 const APP = "Illustracy";
-const CORE = ["./pwa-ui.html", "./manifest.webmanifest", "./pwa.js", "./offline.html", "./pwa-icon-192.png", "./pwa-icon-512.png", "./pwa-icon-maskable.png", "./apple-touch-icon.png"];
-const OPTIONAL = [];
+const FILES = ["apple-touch-icon.png","illustracy-help.html","illustracy.html","index.html","manifest.webmanifest","pwa-icon-192.png","pwa-icon-512.png","pwa-icon-maskable.png","pwa-ui.html","pwa.js"];
+const MODELS = {"illustracy-cut-model.js":{"sha256":"3db02aaa73b734254bc51e41b1403618c762072d5049f5c3a9f56b121cb212be","bytes":50054991},"illustracy-cut-tuned.js":{"sha256":"f49077b703a7a4d126b792cdb854ff27e86647a41ed20c6a764cde3e87e1ae55","bytes":21897115},"illustracy-fill-graph.js":{"sha256":"493f0720306e323b33f48d01af81121de1c2a91d1ce9af8d8bab4e4db5754fb2","bytes":1038918},"illustracy-fill-weights-back.js":{"sha256":"20b1389cbf2d7e14683266cbff7cab0d5e6a4e83183ea5fa323f379fd30c8078","bytes":42046758},"illustracy-fill-weights-front.js":{"sha256":"a32945d6758894eaf7005089354d44206d060fc8296ff721f25ad5ef01336713","bytes":42046760},"illustracy-fill-weights-middle.js":{"sha256":"4bd4d04f6b1b4085bde1452871a5addd74e66fee37620bf70b7d1b10361f70bb","bytes":42046762},"illustracy-mat.js":{"sha256":"4a71e0cf09d2b40400e5936500043d84bcc20610d32aebefe588cfbecc23bea9","bytes":15942776},"illustracy-ort.js":{"sha256":"d6eaf1dcdbf0243b45fb4639097dba502af7d001156bf2ee5a59e67153b01e7d","bytes":4792958}};
 const SCOPE = self.registration.scope;
-const UI_SOURCE = "./illustracy.html";
 const PREFIX = 'velvitty-pwa:' + APP + ':' + encodeURIComponent(SCOPE) + ':';
 const SHELL = PREFIX + VERSION + ':shell';
-const RUNTIME = PREFIX + VERSION + ':runtime';
-const absolute = path => new URL(path, SCOPE).href;
-const FRAME_ENTRY = absolute('./index.html');
-const isCore = new Set(CORE.map(absolute));
-const MAX_ENTRIES = 64;
-const MAX_BYTES = 4 * 1024 * 1024;
-
-const UI_URL = new URL('./pwa-ui.html', SCOPE).href;
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(SHELL);
-    await cache.addAll(CORE.map(path => new Request(absolute(path), {cache: 'reload'})));
-    if (FRAME_ENTRY) await cache.add(new Request(FRAME_ENTRY, {cache: 'reload'}));
-    // Optional documentation can fail independently without disabling the app shell.
-    await Promise.allSettled(OPTIONAL.map(async path => {
-      const response = await fetch(new Request(absolute(path), {cache: 'reload'}));
-      if (response.ok && !response.redirected && Number(response.headers.get('content-length') || 0) <= MAX_BYTES) await cache.put(absolute(path), response);
-    }));
-  })());
-  // An update waits until open work is closed, or the user presses Update.
-});
-self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    const names = await caches.keys();
-    await Promise.all(names.filter(name => name.startsWith(PREFIX) && name !== SHELL && name !== RUNTIME).map(name => caches.delete(name)));
-    
-    await self.clients.claim();
-  })());
-});
-self.addEventListener('message', event => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-});
-async function cached(key) {
-  return (await caches.open(RUNTIME)).match(key).then(value => value || caches.open(SHELL).then(cache => cache.match(key)));
+const asset = path => new URL(path, SCOPE).href;
+const files = new Map(FILES.map(file => [asset(file),file]));
+const entry = files.has(asset('index.html')) ? 'index.html' : 'studio.html';
+const models = new Map(Object.entries(MODELS).map(([file,meta])=>[asset(file),meta]));
+const running = new Map();
+const modelKey = meta => PREFIX + 'model:' + meta.sha256;
+async function fill(cache,file) {
+  const url = asset(file);
+  const response = await fetch(url,{cache:'reload',credentials:'same-origin'});
+  if (!response.ok || response.status !== 200 || response.redirected) throw Error(file);
+  if (/\.(?:js|png|webmanifest|json)$/.test(file) && /text\/html/i.test(response.headers.get('Content-Type')||'')) throw Error(file);
+  await cache.put(url,response);
 }
-async function remember(key, response) {
-  if (!response.ok || response.redirected || response.status === 206 || !['basic', 'default'].includes(response.type)) return;
-  if (Number(response.headers.get('content-length') || 0) > MAX_BYTES) return;
-  if ((await response.clone().arrayBuffer()).byteLength > MAX_BYTES) return;
-  if (/no-store|private/i.test(response.headers.get('cache-control') || '')) return;
-  const cache = await caches.open(RUNTIME);
-  await cache.put(key, response);
-  const keys = await cache.keys();
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES)).map(old => cache.delete(old)));
+async function bundle() {
+  const cache = await caches.open(SHELL);
+  for(let i=0;i<FILES.length;i+=4) await Promise.all(FILES.slice(i,i+4).map(file=>fill(cache,file)));
 }
-async function connectionNotice() {
-  const notice = await caches.match(absolute('./offline.html'), {cacheName: SHELL});
-  return notice || new Response(
-    '인터넷 연결 상태가 불안정하여 어플리케이션을 실행할 수 없습니다. 네트워크 환경을 확인해 주세요.',
-    {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}
-  );
+self.addEventListener('install',event=>event.waitUntil(bundle()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  const keep = new Set([SHELL,...Array.from(models.values(),modelKey)]);
+  await Promise.all((await caches.keys()).filter(k=>k.startsWith(PREFIX)&&!keep.has(k)).map(k=>caches.delete(k)));
+  await self.clients.claim();
+})()));
+async function loadModel(url,meta) {
+  const cache = await caches.open(modelKey(meta));
+  const saved = await cache.match(url);
+  if(saved)return saved;
+  const r = await fetch(meta.url || url,{credentials:meta.url?'omit':'same-origin',referrerPolicy:'no-referrer',redirect:'error'});
+  if(!r.ok)throw Error('model');
+  const bytes = await r.arrayBuffer();
+  if(bytes.byteLength!==meta.bytes)throw Error('size');
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==meta.sha256)throw Error('integrity');
+  const response = new Response(bytes,{headers:{'Content-Type':'text/javascript; charset=utf-8','Content-Length':String(bytes.byteLength)}});
+  try {await cache.put(url,response.clone())} catch { /* Still usable online. */ }
+  return response;
 }
-
-async function navigation(request, key, event) {
-  if (self.navigator?.onLine === false) return connectionNotice();
-
-  // Only cache the small entry shell for apps that have a separate main document.
-  if (key === FRAME_ENTRY) {
-    const entry = await caches.match(FRAME_ENTRY, {cacheName: SHELL});
-    if (entry) return entry;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  const network = fetch(request, {cache: 'no-store', signal: controller.signal});
+function model(url,meta) {
+  if(!running.has(url))running.set(url,loadModel(url,meta).finally(()=>running.delete(url)));
+  return running.get(url).then(r=>r.clone());
+}
+async function prepare(port) {
+  let count=0, total=models.size;
+  const report=state=>port.postMessage({state,count,total,version:VERSION});
   try {
-    const response = await network;
-    return response.ok ? response : connectionNotice();
-  } catch (_) {
-    return connectionNotice();
-  } finally {
-    clearTimeout(timer);
-  }
+    const cache=await caches.open(SHELL);
+    const stored=new Set((await cache.keys()).map(k=>k.url));
+    for(const [url,file] of files)if(!stored.has(url))await fill(cache,file);
+    if(total)report('models');
+    for(const [url,meta] of models) {
+      const key=modelKey(meta);
+      if(!await caches.match(url,{cacheName:key})){
+        await model(url,meta);
+        if(!await caches.match(url,{cacheName:key}))throw Error('space');
+      }
+      count++; report('models');
+    }
+    report('ready');
+  } catch { report('incomplete') }
 }
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== new URL(SCOPE).origin || request.headers.has('range')) return;
-  if (url.href === UI_URL) {
-    event.respondWith(caches.open(SHELL).then(async cache => await cache.match(UI_URL) || new Response('<!doctype html><body style=\"margin:0;background:#15151f\"></body>', {headers: {'Content-Type': 'text/html; charset=utf-8'}})));
-    return;
-  }
-  if (!url.href.startsWith(SCOPE)) return;
-  if (/\/illustracy-(?:ort|cut-[a-z0-9-]+|fill-[a-z0-9-]+|mat)\.js$/i.test(url.pathname)) return;
-  if (/\/(?:api|graphql|auth|login|logout)(?:\/|$)/i.test(url.pathname)) return;
-  const keyURL = new URL(url);
-  keyURL.hash = '';
-  if (request.mode === 'navigate') {
-    // Query strings can contain private image codes. Cache static HTML by path only.
-    keyURL.search = '';
-    if (keyURL.href === SCOPE) keyURL.pathname += 'index.html';
-    event.respondWith(navigation(request, keyURL.href, event));
-    return;
-  }
-  if (!isCore.has(url.href) && (url.search || !/\.(?:html|js|mjs|css|png|jpe?g|webp|svg|ico|woff2?|webmanifest)$/i.test(url.pathname))) return;
-  const refresh = fetch(request).then(async response => { await remember(url.href, response.clone()); return response; });
-  event.waitUntil(refresh.then(() => {}).catch(() => {}));
-  event.respondWith((async () => await cached(url.href) || await refresh)());
+self.addEventListener('message',event=>{
+  if(event.data?.type==='SKIP_WAITING')event.waitUntil(self.skipWaiting());
+  if(event.data?.type==='PREPARE' && event.ports[0])event.waitUntil(prepare(event.ports[0]));
+});
+self.addEventListener('fetch',event=>{
+  const req=event.request;
+  if(!['GET','HEAD'].includes(req.method)||req.headers.has('range')||req.headers.has('authorization'))return;
+  const u=new URL(req.url);
+  if(u.origin!==self.location.origin||!u.href.startsWith(SCOPE))return;
+  u.search='';u.hash='';
+  let key=u.href===SCOPE?asset(entry):u.href;
+  if(files.has(key+'.html'))key+='.html';
+  if(!files.has(key)&&!models.has(key))return;
+  event.respondWith((async()=>{
+    let result;
+    if(models.has(key))result=await model(key,models.get(key));
+    else {
+      try{result=await caches.match(key,{cacheName:SHELL})}catch{}
+      if(!result)return fetch(req);
+    }
+    if(req.method==='HEAD')return new Response(null,{status:result.status,headers:result.headers});
+    return result;
+  })());
 });
