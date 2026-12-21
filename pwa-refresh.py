@@ -8,7 +8,9 @@ files = json.loads(re.search(r'^const FILES = (.*);$',src,re.M)[1])
 models = json.loads(re.search(r'^const MODELS = (.*);$',src,re.M)[1])
 for name, info in models.items():
     data = (folder / name).read_bytes()
-    info.update(bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+    step = 2 * 1024 * 1024
+    info.update(bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),
+                parts=[hashlib.sha256(data[i:i+step]).hexdigest() for i in range(0,len(data),step)])
 src = re.sub(r'^const MODELS = .*;$',lambda _: 'const MODELS = '+json.dumps(models,separators=(',',':'))+';',src,flags=re.M)
 masked = re.sub(r'const VERSION = "[^"]+";', 'const VERSION = "";',src,count=1)
 digest = hashlib.sha256(masked.encode())
