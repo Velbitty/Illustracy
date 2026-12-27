@@ -14,7 +14,7 @@ When the "Cutout model" setting is on and the picture has no transparent pixels,
 x = \mathrm{pad}_{1024}\!\left(\mathrm{resize}\!\left(\tfrac{I}{255},\ \tfrac{1024}{\max(W,H)}\right)\right),\qquad m = \mathrm{resize}^{-1}\!\left(\sigma(f_\theta(x))\right),\qquad p \text{ is character} \iff m(p) \ge 0.5
 ```
 
-$`f_\theta`$ is the <mark>ISNet</mark> model published by SkyTNT's anime-segmentation (skytnt/anime-seg, Apache-2.0, 114 convolutions · 44,004,873 weights) [R90 Qin et al. 2022](../README.en.md#r90) · [R91 SkyTNT anime-segmentation](../README.en.md#r91). To fit it in the app file, the convolution weights were reduced to symmetric 8 bits per output channel $`c`$ [R92 Krishnamoorthi 2018](../README.en.md#r92).
+$`f_\theta`$ is the <mark>ISNet</mark> model published by SkyTNT's anime-segmentation (skytnt/anime-seg, Apache-2.0, 114 convolutions · 44,004,873 weights) [R90 Qin et al. 2022](../README.en.md#r90) · [R91 SkyTNT anime-segmentation](../README.en.md#r91). To keep the file small, the convolution weights were reduced to symmetric 8 bits per output channel $`c`$ [R92 Krishnamoorthi 2018](../README.en.md#r92).
 
 ```math
 s_c = \frac{\max_k \lvert W_{c,k}\rvert}{127},\qquad q_{c,k} = \mathrm{round}\!\left(\frac{W_{c,k}}{s_c}\right) \in [-127, 127],\qquad \hat W_{c,k} = s_c\, q_{c,k}
@@ -627,6 +627,18 @@ I(p) = \sum_{l} \max\bigl(0,\ 1 - \lvert s(p) - l \rvert\bigr)\, \uparrow\! I_l(
 ```
 
 **Explanation** — **why**: with patches alone, propagation does not reach deep into the hole, so wrong pieces or smears appear and broken structure such as window frames and trees is never reconnected. The network sees the whole picture and reconnects structure, but it runs at 512 px so its texture is blurry. Hence structure from the network, texture from original patches, and the seam from the membrane. **Principle**: a Fourier convolution sees the periods and structure of the whole picture in the frequency domain within one layer, so it continues distant patterns across the hole, and a harmonic membrane spreads the boundary values inward as smoothly as possible without adding high frequencies (texture, lines). On the 177 synthetic pictures the MAE inside the hole is white 84.20 · patches only 3.94 · network only 6.08 · network + patches 2.82, the seam-band MAE 2.91 · 3.99 · 1.96, and the seam-step excess 1.20 · 0.90 · 0.41 (11.17); the naturalness grading of 120 AI-generated pixiv pictures (0–100) is 44.7 · 60.2 · 59.2. **References**: Suvorov et al. 2022 (LaMa, WACV), Barnes et al. 2009 (PatchMatch), Pérez et al. 2003 (Poisson image editing).
+
+**Character edge (0.62)**: the band covered by the fill (the part of the hole $`H`$ where the background layer also has pixels) holds the colors just outside the lines that are mixed with the background. Let $`T`$ be the color of the background folder stacked without the fill and $`Q`$ the color with the fill. For each pixel of the band, a color $`F`$ and an alpha $`\alpha`$ that satisfy the following go into the 'Character edge' layer at the bottom of the [Character] folder.
+
+```math
+\alpha F + (1 - \alpha)\,Q = T \ \Rightarrow\ F = Q + \frac{T - Q}{\alpha},\qquad
+\alpha = \max(\alpha_0, \alpha_{\min}),\qquad
+\alpha_{\min} = \max_c \begin{cases} (T_c - Q_c)/(255 - Q_c) & T_c > Q_c \\ (Q_c - T_c)/Q_c & T_c < Q_c \end{cases}
+```
+
+$`\alpha_0`$ estimates the mixing ratio. For each original color $`C_k`$ up to four pixels inward from the nearest character pixel, $`T - Q`$ is projected on $`C_k - Q`$ to give $`a_k = \operatorname{clamp}\bigl((T - Q)\cdot(C_k - Q)/\lVert C_k - Q \rVert^2,\ 0,\ 1\bigr)`$, and among the answers whose residual is close to the smallest one (within $`\min(6,\ 1 + 0.05\lVert T - Q \rVert)`$) the smallest $`a_k`$ is used. $`\alpha_{\min}`$ is the smallest alpha that keeps $`F`$ inside $`[0, 255]`$. Pixels whose difference $`m = \max_c \lvert T_c - Q_c \rvert`$ is 1 or less, or that are hidden under the line art, are left empty, and pixels with $`255\alpha > 4m`$ and $`m \le 8`$ ($`m \le 16`$ when $`\alpha_0 < 0.1`$) are left as the fill has them. With several characters, a pixel goes to the folder of the nearest character, and places covered by line art go to the folder of that line's character.
+
+**Note** — **Why**: when the fill covers the band, the soft edge of the lines disappears and the outline looks like stair steps. With those colors placed on the character's side instead of the background's, the picture with everything on is the same as before the fill, only the clean fill shows when the character is turned off, and the edge goes along when the character is moved. **How it works**: this is the normal compositing formula (over) solved for $`F`$. There is one answer for every $`\alpha`$, so the small alpha closest to the ratio of mixed character color is chosen. Placed on a new background $`X`$, this layer gives $`T + (1 - \alpha)(X - Q)`$, so a pixel with no character color mixed in keeps $`T - Q`$, the difference between the original background and the fill. That is why background colors show along the edge in pictures whose busy background the fill does not match well. Faint differences are left as the fill has them because matching them would leave dense dots of the background color in this layer, which show as white dots when the character is moved. **References**: [R1 Porter · Duff 1984](../README.en.md#r1) · the thresholds are values set in this program
 
 ### Removing lines in the background
 
