@@ -601,14 +601,14 @@ r = \mathrm{clamp}\bigl(\lfloor L/160 \rceil,\ 3,\ 12\bigr),\qquad L = \text{긴
 **신경망 추정**: 구멍을 비운 그림 $`I\,(1 - M)`$과 마스크 $`M`$을 $`s = \min(1, 512/L)`$로 줄여(아는 픽셀만 평균, 아는 비율이 0.8 미만인 칸은 구멍 1) 512×512 캔버스에 반사 패딩으로 놓고 big-lama(FFC ResNet: 푸리에 합성곱 ResNet 18블록, Suvorov et al. 2022; 가중치는 fp16으로 넣어 fp32로 돌림)에 넣습니다. 출력을 잘라 쌍삼차로 올린 것이 초기 추정 $`G`$입니다.
 
 ```math
-x = \operatorname{down}_s\bigl(I\,(1 - M)\bigr),\qquad m = \operatorname{down}_s M,\qquad G = \operatorname{up}\bigl(\mathrm{LaMa}(x, m)\bigr)
+x = \mathrm{down}_s\bigl(I\,(1 - M)\bigr),\qquad m = \mathrm{down}_s M,\qquad G = \mathrm{up}\bigl(\mathrm{LaMa}(x, m)\bigr)
 ```
 
 **원본 질감(PatchMatch)**: 전해상도(긴 변 ≤ 1024)에서 구멍 픽셀을 $`G`$로 두고, 구멍 픽셀 $`p`$마다 아는 영역의 대응 $`f(p) \in K`$를 7×7 패치 거리가 가장 작도록 찾습니다(전파(이웃의 대응을 한 칸 옮김)와 반지름 32부터 반씩 줄이는 무작위 탐색을 3번, 투표 뒤 다시 한 번). 구멍 픽셀의 색은 자기를 덮는 모든 대응 패치의 거리 가중 평균(투표 $`P`$)이고, 대응 거리로 $`P`$와 $`G`$를 섞습니다.
 
 ```math
 D(p, q) = \sum_{\delta \in [-3,3]^2} \lVert I(p+\delta) - I(q+\delta) \rVert^2,\qquad
-P(p) = \frac{\sum_{q:\,p \in N(q)} w_q\, I\bigl(f(q) + (p - q)\bigr)}{\sum_{q} w_q},\qquad w_q = \exp\!\Bigl(-\frac{D_q}{2\,\operatorname{med} D}\Bigr),\qquad I(p) = w_p\,P(p) + (1 - w_p)\,G(p),\qquad w_p = \exp\!\Bigl(-\frac{\max(0, D_p - \tau_0)}{2\max(\operatorname{med} D, \tau_1)}\Bigr)
+P(p) = \frac{\sum_{q:\,p \in N(q)} w_q\, I\bigl(f(q) + (p - q)\bigr)}{\sum_{q} w_q},\qquad w_q = \exp\!\Bigl(-\frac{D_q}{2\,\mathrm{med} D}\Bigr),\qquad I(p) = w_p\,P(p) + (1 - w_p)\,G(p),\qquad w_p = \exp\!\Bigl(-\frac{\max(0, D_p - \tau_0)}{2\max(\mathrm{med} D, \tau_1)}\Bigr)
 ```
 
 $`\tau_0`$ · $`\tau_1`$은 채널당 RMS 0.02 · 0.05에 해당하는 거리($`7^2 \cdot 3 \cdot \mathrm{RMS}^2`$)입니다. 잡음 수준의 대응은 완전한 대응으로 보고, 그 위로는 중앙값과 $`\tau_1`$ 중 큰 쪽을 기준으로 감쇠합니다(중앙값만 쓰면 평탄한 배경에서 잡음만큼의 거리도 나쁜 대응이 되어 신경망의 회색 잡음이 남음).
@@ -616,7 +616,7 @@ $`\tau_0`$ · $`\tau_1`$은 채널당 RMS 0.02 · 0.05에 해당하는 거리($`
 **이음매 막 보정**: 구멍에 4방향으로 닿은 아는 픽셀의 링 $`R`$에서 채움이 예측하는 값(링 투표 $`P(q)`$와 $`G(q)`$를 이웃 구멍 픽셀의 가중치 평균 $`\bar{w}_q`$로 섞은 것)과 실제 값 $`I(q)`$의 차이 $`b(q)`$를 경계값으로, 구멍 안에서 조화인 막 $`h`$를 다중 격자(2×2 평균으로 16px까지 내려가 가우스-자이델 400회, 올라오며 층마다 24회)로 풀어 채움에 더합니다. Poisson 이음새 없는 합성(Pérez et al. 2003)에서 안내 기울기를 채움의 기울기로 둔 것과 같은 식입니다.
 
 ```math
-b(q) = I(q) - \bigl(\bar{w}_q\,P(q) + (1 - \bar{w}_q)\,G(q)\bigr),\qquad \Delta h = 0\ \text{on}\ H,\quad h = b\ \text{on}\ R,\qquad I \leftarrow \operatorname{clip}(I + h)
+b(q) = I(q) - \bigl(\bar{w}_q\,P(q) + (1 - \bar{w}_q)\,G(q)\bigr),\qquad \Delta h = 0\ \text{on}\ H,\quad h = b\ \text{on}\ R,\qquad I \leftarrow \mathrm{clip}(I + h)
 ```
 
 **패치만(신경망 없이)**: 반씩 줄인 피라미드 $`I_0 \supset I_1 \supset \cdots \supset I_n`$($`I_{l+1}`$의 픽셀은 자식 네 픽셀 중 아는 픽셀의 평균, 아는 자식이 절반 미만이면 구멍; 짧은 변 24 이하에서 멈춤)의 가장 거친 층을 라플라스 확산(가우스-자이델 ≤ 2000회)으로 채우고, 층마다 위 층 대응을 2배로 물려받아 패치 맞춤을 한 뒤(가장 거친 층 투표 4회 · 탐색 6회, 중간 층 2 · 3, 가장 고운 층 1 · 2, 마지막 투표는 자기 대응 패치의 가운데 픽셀), 규칙성 $`\rho = e_{80} / c_{80}`$(긴 변 ≤ 320 층에서 아는 11×11 패치 1,500개를 6px 넘게 떨어진 다른 아는 패치와 맞춘 RMS 오차 $`e`$와 패치 안 표준편차 $`c`$의 80 백분위), $`w_{\mathrm{reg}} = \mathrm{clamp}\bigl((0.7 - \rho) / 0.35,\ 0,\ 1\bigr)`$로 구멍 픽셀마다 경계까지 거리 $`d`$에 따라 이웃한 두 층의 결과(거친 층은 올려서)를 삼각 가중으로 섞습니다.
