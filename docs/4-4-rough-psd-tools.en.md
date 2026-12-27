@@ -229,7 +229,7 @@ and if it is 48px or more, points within 12px of both ends (distance measured al
 - Nothing is done if fewer than 16 pixels are chosen. Chosen pixels are put in the background layer with their original colors (alpha 255), and the alpha of the other layers (except background effects · rough) is set to 0.
   Only the changed rectangle is saved for undo. Pictures that had no background layer are recorded in the mask and split again.
 
-**Return to character**: chosen inside the background the same way (tolerance 40, no part distinction), 2 steps toward the background (anti-aliased edge) within the brush width are added, then recorded in the "character" mask and split again.
+**Return to character**: chosen inside the background the same way (tolerance 40, no part distinction), 2 steps toward the background (anti-aliased edge) within the brush width are added, then recorded in the "character" mask. From 0.62 the recorded places are collected and **Apply** splits the picture again once (before that, every stroke split it again).
 
 **Loop**: with 30 or more points, a stroke length of 120px or more, and the end point within $`\max(24, 0.2 \times \text{diagonal of the bounding rectangle})`$ of the start point, it is treated as a closed loop.
 For each row, the 𝑥 where the loop's edges cross height $`y + 0.5`$ ($`x = x_a + (y + 0.5 - y_a)(x_b - x_a)/(y_b - y_a)`$, edges whose two end points are on different sides of that height) are sorted and
