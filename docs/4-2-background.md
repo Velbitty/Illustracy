@@ -14,7 +14,7 @@
 x = \mathrm{pad}_{1024}\!\left(\mathrm{resize}\!\left(\tfrac{I}{255},\ \tfrac{1024}{\max(W,H)}\right)\right),\qquad m = \mathrm{resize}^{-1}\!\left(\sigma(f_\theta(x))\right),\qquad p \text{는 캐릭터} \iff m(p) \ge 0.5
 ```
 
-$`f_\theta`$는 SkyTNT의 anime-segmentation이 공개한 <mark>ISNet</mark> 모델(skytnt/anime-seg, Apache-2.0, 합성곱 114개 · 가중치 44,004,873개)입니다[R90 Qin 외 2022](../README.md#r90) · [R91 SkyTNT anime-segmentation](../README.md#r91). 앱 파일에 넣으려고 합성곱 가중치를 출력 채널 $`c`$마다 대칭 8비트로 줄였습니다[R92 Krishnamoorthi 2018](../README.md#r92).
+$`f_\theta`$는 SkyTNT의 anime-segmentation이 공개한 <mark>ISNet</mark> 모델(skytnt/anime-seg, Apache-2.0, 합성곱 114개 · 가중치 44,004,873개)입니다[R90 Qin 외 2022](../README.md#r90) · [R91 SkyTNT anime-segmentation](../README.md#r91). 파일 크기를 줄이려고 합성곱 가중치를 출력 채널 $`c`$마다 대칭 8비트로 줄였습니다[R92 Krishnamoorthi 2018](../README.md#r92).
 
 ```math
 s_c = \frac{\max_k \lvert W_{c,k}\rvert}{127},\qquad q_{c,k} = \mathrm{round}\!\left(\frac{W_{c,k}}{s_c}\right) \in [-127, 127],\qquad \hat W_{c,k} = s_c\, q_{c,k}
@@ -627,6 +627,18 @@ I(p) = \sum_{l} \max\bigl(0,\ 1 - \lvert s(p) - l \rvert\bigr)\, \uparrow\! I_l(
 ```
 
 **풀이** — **왜**: 패치만으로는 구멍 깊숙한 곳에서 전파가 닿지 않아 엉뚱한 조각이 붙거나 뭉개지고, 창틀 · 나무처럼 끊긴 구조는 잇지 못합니다. 신경망은 그림 전체를 보고 구조를 잇지만 512로 줄여 돌리므로 질감이 흐립니다. 그래서 구조는 신경망, 질감은 원본 패치, 이음매는 막 보정이 맡습니다. **원리**: 푸리에 합성곱은 주파수 영역에서 한 층으로 그림 전체의 주기 · 구조를 보므로 먼 곳의 무늬를 구멍 건너로 잇고, 막은 조화 함수라 경계에서 정한 값이 안쪽으로 가장 매끈하게 퍼지며 고주파(질감 · 선)를 더하지 않습니다. 합성 177장의 구멍 MAE는 흰색 84.20 · 패치만 3.94 · 신경망만 6.08 · 신경망 + 패치 2.82, 이음매 띠 MAE 2.91 · 3.99 · 1.96, 이음매 단차 초과 1.20 · 0.90 · 0.41이고(11.17), 픽시브 AI 생성 그림 120장 자연스러움 채점(0\~100)은 44.7 · 60.2 · 59.2점입니다. **참고**: Suvorov et al. 2022 (LaMa, WACV), Barnes et al. 2009 (PatchMatch), Pérez et al. 2003 (Poisson image editing).
+
+**캐릭터 둘레(0.62)**: 메꿈이 덮는 띠(구멍 $`H`$ 가운데 배경 층에도 픽셀이 있는 자리)에는 선 바깥의 배경과 섞인 색이 들어 있습니다. 배경 폴더를 메꿈 없이 겹친 색을 $`T`$, 메꿈까지 넣어 겹친 색을 $`Q`$라 하면, 띠의 픽셀마다 아래를 만족하는 색 $`F`$와 알파 $`\alpha`$를 [캐릭터] 폴더 맨 아래의 '캐릭터 둘레' 층에 둡니다.
+
+```math
+\alpha F + (1 - \alpha)\,Q = T \ \Rightarrow\ F = Q + \frac{T - Q}{\alpha},\qquad
+\alpha = \max(\alpha_0, \alpha_{\min}),\qquad
+\alpha_{\min} = \max_c \begin{cases} (T_c - Q_c)/(255 - Q_c) & T_c > Q_c \\ (Q_c - T_c)/Q_c & T_c < Q_c \end{cases}
+```
+
+$`\alpha_0`$는 섞인 비율의 어림입니다. 가장 가까운 캐릭터 픽셀에서 안쪽으로 네 픽셀까지의 원본 색 $`C_k`$마다 $`T - Q`$를 $`C_k - Q`$에 비춘 $`a_k = \operatorname{clamp}\bigl((T - Q)\cdot(C_k - Q)/\lVert C_k - Q \rVert^2,\ 0,\ 1\bigr)`$를 구하고, 어긋남이 가장 작은 답과 비슷한($`\min(6,\ 1 + 0.05\lVert T - Q \rVert)`$ 안) 답 가운데 가장 작은 $`a_k`$를 씁니다. $`\alpha_{\min}`$은 $`F`$가 $`[0, 255]`$를 벗어나지 않는 가장 작은 알파입니다. 차이 $`m = \max_c \lvert T_c - Q_c \rvert`$가 1 이하이거나 선화에 가려 보이지 않는 픽셀은 비워 두고, $`255\alpha > 4m`$이면서 $`m \le 8`$($`\alpha_0 < 0.1`$이면 $`m \le 16`$)인 픽셀은 메꿈 그대로 둡니다. 캐릭터가 여럿이면 픽셀을 가장 가까운 캐릭터의 폴더에, 선화가 덮은 자리는 그 선의 캐릭터 폴더에 줍니다.
+
+**풀이** — **왜**: 메꿈이 띠까지 덮으면 선의 흐린 가장자리가 사라져 둘레가 계단처럼 보입니다. 그 색을 배경이 아니라 캐릭터 쪽에 두면, 다 켠 그림은 메꿈을 끼우기 전과 같고 캐릭터를 끄면 메꿈만 깨끗하게 보이며, 캐릭터를 옮길 때 가장자리도 따라갑니다. **원리**: 보통 겹치기(over) 식을 $`F`$에 대해 푼 것입니다. 답은 $`\alpha`$마다 하나씩 있으므로, 캐릭터 색이 섞인 비율에 가장 가까운 작은 알파를 고릅니다. 이 층을 새 배경 $`X`$ 위에 올리면 $`T + (1 - \alpha)(X - Q)`$가 나오고, 캐릭터 색이 섞이지 않은 픽셀에는 $`T - Q`$, 곧 원래 배경과 메꿈의 차이가 남습니다. 배경이 복잡해 메꿈이 원래 배경과 많이 다른 그림에서 가장자리에 배경색이 보이는 까닭입니다. 옅은 차이를 메꿈 그대로 두는 것은, 맞추려면 배경색의 진한 점이 이 층에 남아 캐릭터를 옮겼을 때 흰 점으로 보이기 때문입니다. **참고**: [R1 Porter · Duff 1984](../README.md#r1) · 문턱은 이 프로그램에서 정한 값
 
 ### 배경 속 선 빼기
 
