@@ -601,14 +601,14 @@ r = \mathrm{clamp}\bigl(\lfloor L/160 \rceil,\ 3,\ 12\bigr),\qquad L = \text{lon
 **Network estimate**: the picture with the hole blanked, $`I\,(1 - M)`$, and the mask $`M`$ are reduced by $`s = \min(1, 512/L)`$ (averaging known pixels only; a cell with a known fraction below 0.8 becomes hole 1), placed on a 512×512 canvas with reflection padding and fed to big-lama (FFC ResNet: 18 Fourier-convolution ResNet blocks, Suvorov et al. 2022; weights embedded as fp16, run as fp32). The output, cropped and upsampled bicubically, is the initial estimate $`G`$.
 
 ```math
-x = \operatorname{down}_s\bigl(I\,(1 - M)\bigr),\qquad m = \operatorname{down}_s M,\qquad G = \operatorname{up}\bigl(\mathrm{LaMa}(x, m)\bigr)
+x = \mathrm{down}_s\bigl(I\,(1 - M)\bigr),\qquad m = \mathrm{down}_s M,\qquad G = \mathrm{up}\bigl(\mathrm{LaMa}(x, m)\bigr)
 ```
 
 **Original texture (PatchMatch)**: at full resolution (long side ≤ 1024) hole pixels start at $`G`$, and every hole pixel $`p`$ gets a match $`f(p) \in K`$ in the known region minimizing the 7×7 patch distance (propagation, a neighbor's match shifted by one pixel, and random search with a radius halving from 32, three sweeps, then once more after the vote). The color of a hole pixel is the distance-weighted mean (vote $`P`$) of all matched patches covering it, and $`P`$ and $`G`$ are mixed by the match distance.
 
 ```math
 D(p, q) = \sum_{\delta \in [-3,3]^2} \lVert I(p+\delta) - I(q+\delta) \rVert^2,\qquad
-P(p) = \frac{\sum_{q:\,p \in N(q)} w_q\, I\bigl(f(q) + (p - q)\bigr)}{\sum_{q} w_q},\qquad w_q = \exp\!\Bigl(-\frac{D_q}{2\,\operatorname{med} D}\Bigr),\qquad I(p) = w_p\,P(p) + (1 - w_p)\,G(p),\qquad w_p = \exp\!\Bigl(-\frac{\max(0, D_p - \tau_0)}{2\max(\operatorname{med} D, \tau_1)}\Bigr)
+P(p) = \frac{\sum_{q:\,p \in N(q)} w_q\, I\bigl(f(q) + (p - q)\bigr)}{\sum_{q} w_q},\qquad w_q = \exp\!\Bigl(-\frac{D_q}{2\,\mathrm{med} D}\Bigr),\qquad I(p) = w_p\,P(p) + (1 - w_p)\,G(p),\qquad w_p = \exp\!\Bigl(-\frac{\max(0, D_p - \tau_0)}{2\max(\mathrm{med} D, \tau_1)}\Bigr)
 ```
 
 $`\tau_0`$ · $`\tau_1`$ are the distances of an RMS of 0.02 · 0.05 per channel ($`7^2 \cdot 3 \cdot \mathrm{RMS}^2`$): a match at noise level counts as perfect, and above it the weight decays against the larger of the median and $`\tau_1`$ (with the median alone, on a flat background a distance at noise level would count as a bad match and the network's gray noise would remain).
@@ -616,7 +616,7 @@ $`\tau_0`$ · $`\tau_1`$ are the distances of an RMS of 0.02 · 0.05 per channel
 **Seam membrane**: on the ring $`R`$ of known pixels 4-adjacent to the hole, the difference $`b(q)`$ between what the fill predicts there (the ring vote $`P(q)`$ mixed with $`G(q)`$ by the mean weight $`\bar{w}_q`$ of the adjacent hole pixels) and the actual value $`I(q)`$ is the boundary value of a harmonic membrane $`h`$ inside the hole, solved by multigrid (2×2 averaging down to 16 px, 400 Gauss–Seidel sweeps there, 24 per level on the way up) and added to the fill. This is Poisson seamless cloning (Pérez et al. 2003) with the fill's own gradient as guidance.
 
 ```math
-b(q) = I(q) - \bigl(\bar{w}_q\,P(q) + (1 - \bar{w}_q)\,G(q)\bigr),\qquad \Delta h = 0\ \text{on}\ H,\quad h = b\ \text{on}\ R,\qquad I \leftarrow \operatorname{clip}(I + h)
+b(q) = I(q) - \bigl(\bar{w}_q\,P(q) + (1 - \bar{w}_q)\,G(q)\bigr),\qquad \Delta h = 0\ \text{on}\ H,\quad h = b\ \text{on}\ R,\qquad I \leftarrow \mathrm{clip}(I + h)
 ```
 
 **Patches only (no network)**: a pyramid of half-size levels $`I_0 \supset I_1 \supset \cdots \supset I_n`$ (a pixel of $`I_{l+1}`$ is the mean of its known children of four and a hole if fewer than half are known; it stops at a short side ≤ 24) is filled at the coarsest level by Laplace diffusion (Gauss–Seidel ≤ 2000 sweeps); each level inherits the matches of the level above at twice the scale and runs patch matching (coarsest 4 votes · 6 searches, middle 2 · 3, finest 1 · 2, the last vote taking the center pixel of the matched patch); then the regularity $`\rho = e_{80} / c_{80}`$ (at the level with a long side ≤ 320, 1,500 known 11×11 patches matched to other known patches more than 6 px away; $`e`$ the RMS error of the best match and $`c`$ the standard deviation inside the patch, both at the 80th percentile) and $`w_{\mathrm{reg}} = \mathrm{clamp}\bigl((0.7 - \rho) / 0.35,\ 0,\ 1\bigr)`$ mix the results of the two neighboring levels (coarse ones upsampled) with triangular weights by the distance $`d`$ of each hole pixel to the boundary.
