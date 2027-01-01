@@ -659,7 +659,7 @@ header.two .stat { order: 9; flex: 1 0 100%; white-space: normal; overflow: visi
 const routes=(()=>{
  const home=new URL('./',location.href);
  const download=new URL('download.html?from=app',home);
- let dialog,frame,showEditor,started=false;
+ let dialog,frame,showEditor,initialAddress,started=false;
  function openEditor(){
   if(started)return;
   started=true;
@@ -678,8 +678,17 @@ const routes=(()=>{
    dialog.setAttribute('aria-label','Illustracy 모델 다운로드');
    document.body.append(dialog);
    dialog.addEventListener('cancel',e=>{e.preventDefault();back()});
+   dialog.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented)return;
+    e.preventDefault();
+    if(!e.repeat)back();
+   });
   }
-  if(push)history.pushState({illustracyDownload:true},'',download);
+  // A first run replaces this entry. Browser Back can still leave the site.
+  if(!started){
+   initialAddress=location.href;
+   history.replaceState({illustracyDownload:true},'',download);
+  }else if(push)history.pushState({illustracyDownload:true},'',download);
   frame=document.createElement('iframe');
   frame.title='Illustracy 모델 다운로드';
   frame.src=download.href;
@@ -687,8 +696,11 @@ const routes=(()=>{
   dialog.showModal();
  }
  function back(){
-  if(!dialog?.open)return;
-  if(history.state?.illustracyDownload)history.back();
+  if(!dialog?.open||frame?.contentDocument?.getElementById('update-back')?.disabled!==false)return;
+  if(!started){
+   history.replaceState(null,'',initialAddress);
+   close();
+  }else if(history.state?.illustracyDownload)history.back();
   else close();
  }
  addEventListener('message',event=>{
@@ -696,11 +708,11 @@ const routes=(()=>{
  });
  addEventListener('popstate',()=>{
   if(history.state?.illustracyDownload)show(false);
-  else if(dialog?.open)close();
+  else if(started&&dialog?.open)close();
  });
  async function cached(){
   const reg=await navigator.serviceWorker.getRegistration(home.href);
-  if(!reg?.active||reg.scope!==home.href)return false;
+  if(!reg?.active||reg.scope!==home.href||reg.active.scriptURL!==home.href+'sw.js')return false;
   return new Promise(resolve=>{
    const channel=new MessageChannel();
    const end=ok=>{clearTimeout(timer);channel.port1.close();resolve(ok)};
@@ -715,7 +727,6 @@ const routes=(()=>{
   if(address.searchParams.get('from')==='download'){
    address.searchParams.delete('from');
    history.replaceState(null,'',address);
-   openEditor();return;
   }
   if(!isSecureContext||!navigator.serviceWorker||!navigator.onLine||await cached().catch(()=>false)){
    openEditor();return;

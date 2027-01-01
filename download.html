@@ -70,6 +70,7 @@ progress::-moz-progress-bar{background:var(--blue);border-radius:99px}
 .btn.primary{background:var(--ink);color:var(--on);border-color:var(--ink)}
 .btn:not(:disabled):hover{border-color:var(--ink)}
 .btn:disabled{opacity:.65;cursor:wait}
+#update-back:disabled{opacity:.5;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){
   .btn{transition:border-color .15s,transform .08s}
@@ -104,15 +105,16 @@ footer{font-size:13px;color:var(--pencil);padding:2px 4px;line-height:1.65}
 <body>
 <main id="update-center">
   <header>
-    <a class="brand" id="update-brand-link" href="./?from=download"><img src="./pwa-icon-192.png" alt="" width="32" height="32">
+    <a class="brand" id="update-brand-link"><img src="./pwa-icon-192.png" alt="" width="32" height="32">
 <span>Illustracy</span><span class="badge">오프라인 PWA</span></a>
-    <a class="btn" id="update-back" href="./?from=download"><span aria-hidden="true">←</span>뒤로가기</a>
+    <button type="button" class="btn" id="update-back" disabled aria-describedby="model-requirement"><span aria-hidden="true">←</span>뒤로가기</button>
   </header>
   <section class="card" aria-labelledby="update-heading">
     <h1 id="update-heading">모델 다운로드</h1>
     <p id="install-version"><span id="install-local">설치된 버전을 확인하고 있습니다.</span><span id="install-server" hidden></span></p>
     <p id="install-state" role="status" aria-live="polite" aria-atomic="true">오프라인 준비 상태를 확인하고 있습니다.</p>
     <div id="install-size"><span>처음 받는 모델 8개</span><strong>약 220 MB</strong><small>앱 파일과 별도로 모델을 저장합니다. 이미 받은 모델은 재사용합니다. Wi-Fi 연결을 권장합니다.</small></div>
+    <p id="model-requirement" class="hint">필수 모델 8개를 모두 저장하면 앱으로 돌아갈 수 있습니다.</p>
     <div id="install-progress-wrap" class="progress" hidden>
       <div class="progress-head"><span id="install-progress-label">버전 확인 중</span><small id="install-progress-text"></small></div>
       <progress id="install-progress" max="100" aria-label="확인한 파일 진행률" aria-describedby="install-transfer"></progress>
@@ -146,20 +148,30 @@ const el=id=>document.getElementById(id);
 const scope=new URL('./',location.href).href;
 const sw=navigator.serviceWorker;
 const fromApp=new URLSearchParams(location.search).get('from')==='app';
-for(const id of ['update-brand-link','update-back','update-launch']){
- const link=el(id);
- if(fromApp)link.addEventListener('click',event=>{
-  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-  if(parent!==window){
-   event.preventDefault();
-   parent.postMessage('ILLUSTRACY_BACK',location.origin);
-  }else{
-   event.preventDefault();
-   location.replace('./?from=download');
-  }
+const back=el('update-back'),brand=el('update-brand-link');
+const returnURL='./?from=download';
+if(!fromApp)back.textContent='앱 열기';
+if(fromApp&&parent!==window)addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented)return;
+ event.preventDefault();
+ if(!event.repeat)back.click();
+});
+function allowReturn(allowed){
+ back.disabled=!allowed;
+ el('model-requirement').hidden=allowed;
+ if(allowed)brand.href=returnURL;
+ else brand.removeAttribute('href');
+}
+for(const link of [back,brand,el('update-launch')]){
+ link.addEventListener('click',event=>{
+  if(back.disabled){event.preventDefault();return}
+  if(link!==back&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return;
+  event.preventDefault();
+  if(fromApp&&parent!==window)parent.postMessage('ILLUSTRACY_BACK',location.origin);
+  else if(fromApp)location.replace(returnURL);
+  else location.assign(returnURL);
  });
 }
-if(!fromApp)el('update-back').textContent='앱 열기';
 const download=el('install-download'),apply=el('install-apply'),check=el('install-check');
 const launch=el('update-launch'),warning=el('install-warning');
 const bar=el('install-progress'),hint=el('install-hint'),status=el('install-state');
@@ -218,7 +230,19 @@ function owned(reg){
   throw Error('다른 앱이 이 주소를 사용하고 있습니다. 앱 주소를 확인하세요.');
  return reg;
 }
+// Check the active version independently of the release server and any waiting update.
+let statusRequest=0;
+async function checkSavedModels(){
+ const request=++statusRequest;
+ let available=false;
+ try{
+  const worker=owned(await sw.getRegistration(scope))?.active;
+  if(worker)available=await ask(worker,'ILLUSTRACY_MODEL_STATUS');
+ }catch{}
+ if(request===statusRequest)allowReturn(available);
+}
 async function inspect(){
+ checkSavedModels();
  latest='';
  el('install-server').hidden=true;
  latest=await fetchLatest();
@@ -250,6 +274,7 @@ function ask(worker,type){
   reset();
   channel.port1.onmessageerror=()=>finish(Error('응답을 읽을 수 없습니다.'));
   channel.port1.onmessage=({data})=>{
+   if(type==='ILLUSTRACY_MODEL_STATUS'){finish(null,data?.complete===true);return}
    if(type==='YEONY_SAVE_AND_APPLY'){
     finish(data?.ok?null:Error(data?.message||'열린 작업을 저장한 뒤 다시 시도하세요.'));return;
    }
@@ -263,7 +288,8 @@ function ask(worker,type){
     progress('모델 파일 저장 중',count+' / '+data.total,100*(count+fraction)/data.total);
    }
   };
-  try{worker.postMessage({type},[channel.port2])}catch(error){finish(error)}
+  const request=type==='ILLUSTRACY_MODEL_STATUS'?{type,verify:true}:{type};
+  try{worker.postMessage(request,[channel.port2])}catch(error){finish(error)}
  });
 }
 async function waitFor(test,timeout){
@@ -291,6 +317,8 @@ async function prepare(){
 function complete(worker){
  if(worker!==registration.active||worker.state!=='activated')throw Error('버전이 변경됐습니다. 다시 확인하세요.');
  candidate=null;ready=true;
+ statusRequest++;
+ allowReturn(true);
  el('install-local').textContent='저장된 파일 '+display(latest);
  note('오프라인 실행 준비 완료 · '+display(latest),'ok');
 }
@@ -326,8 +354,9 @@ download.onclick=()=>run(prepare,'모델 및 앱 파일을 준비하고 있습�
 check.onclick=()=>run(inspect,'공개 버전을 확인하고 있습니다.');
 if(!isSecureContext||!sw){
  note('HTTPS와 서비스 워커를 지원하는 브라우저에서 이 페이지를 열어 주세요.','warn');
- launch.hidden=false;return;
+ return;
 }
+addEventListener('pageshow',event=>{if(event.persisted)checkSavedModels()});
 check.onclick();
 })();
 </script>
