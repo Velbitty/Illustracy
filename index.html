@@ -654,6 +654,78 @@ header.two .stat { order: 9; flex: 1 0 100%; white-space: normal; overflow: visi
     showPageBehindGlass(page);
   }
 
+// The download view belongs to Illustracy. Keep the editor alive when the
+// user returns from a model download, including with the browser Back button.
+const routes=(()=>{
+ const home=new URL('./',location.href);
+ const download=new URL('download.html?from=app',home);
+ let dialog,frame,showEditor,started=false;
+ function openEditor(){
+  if(started)return;
+  started=true;
+  showEditor();
+ }
+ function close(){
+  if(dialog?.open)dialog.close();
+  if(frame){frame.remove();frame=null}
+  openEditor();
+ }
+ function show(push=true){
+  if(dialog?.open)return;
+  if(!dialog){
+   dialog=document.createElement('dialog');
+   dialog.id='model-download';
+   dialog.setAttribute('aria-label','Illustracy 모델 다운로드');
+   document.body.append(dialog);
+   dialog.addEventListener('cancel',e=>{e.preventDefault();back()});
+  }
+  if(push)history.pushState({illustracyDownload:true},'',download);
+  frame=document.createElement('iframe');
+  frame.title='Illustracy 모델 다운로드';
+  frame.src=download.href;
+  dialog.append(frame);
+  dialog.showModal();
+ }
+ function back(){
+  if(!dialog?.open)return;
+  if(history.state?.illustracyDownload)history.back();
+  else close();
+ }
+ addEventListener('message',event=>{
+  if(event.origin===home.origin&&event.source===frame?.contentWindow&&event.data==='ILLUSTRACY_BACK')back();
+ });
+ addEventListener('popstate',()=>{
+  if(history.state?.illustracyDownload)show(false);
+  else if(dialog?.open)close();
+ });
+ async function cached(){
+  const reg=await navigator.serviceWorker.getRegistration(home.href);
+  if(!reg?.active||reg.scope!==home.href)return false;
+  return new Promise(resolve=>{
+   const channel=new MessageChannel();
+   const end=ok=>{clearTimeout(timer);channel.port1.close();resolve(ok)};
+   const timer=setTimeout(()=>end(false),2500);
+   channel.port1.onmessage=e=>end(e.data?.complete===true);
+   reg.active.postMessage({type:'ILLUSTRACY_MODEL_STATUS'},[channel.port2]);
+  });
+ }
+ async function start(connect){
+  showEditor=connect;
+  const address=new URL(location.href);
+  if(address.searchParams.get('from')==='download'){
+   address.searchParams.delete('from');
+   history.replaceState(null,'',address);
+   openEditor();return;
+  }
+  if(!isSecureContext||!navigator.serviceWorker||!navigator.onLine||await cached().catch(()=>false)){
+   openEditor();return;
+  }
+  show();
+ }
+ document.addEventListener('illustracy-download',()=>{if(started)show()});
+ return {start};
+})();
+
   function connectFrame() {
     frame = document.getElementById('application');
     if (!frame || offline) return;
@@ -704,7 +776,7 @@ header.two .stat { order: 9; flex: 1 0 100%; white-space: normal; overflow: visi
   loadSavedBackdrop().catch(() => {});
 
   if (source) {
-    document.addEventListener('DOMContentLoaded', connectFrame, {once: true});
+    document.addEventListener('DOMContentLoaded', () => routes.start(connectFrame), {once: true});
   } else {
     document.addEventListener('DOMContentLoaded', () => pageReady(document), {once: true});
   }
@@ -724,6 +796,11 @@ header.two .stat { order: 9; flex: 1 0 100%; white-space: normal; overflow: visi
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="./pwa.js" async></script>
 <style>html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#f4f5f8}html[data-pwa-start-theme="dark"],html[data-pwa-start-theme="dark"] body{background:#16171b}#application{display:block;position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent}iframe:not([src]){display:none}.fallback{font:16px/1.7 system-ui;padding:24px;color:#1c1e24}a{color:inherit}</style>
+<style>
+#model-download{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:Canvas}
+#model-download::backdrop{background:Canvas}
+#model-download iframe{display:block;width:100%;height:100%;border:0}
+</style>
 </head><body>
 <iframe id="application" title="Illustracy 레이어 분리기" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
 <noscript><p class="fallback"><a href="./illustracy.html">Illustracy 열기</a></p></noscript>

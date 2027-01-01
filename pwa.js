@@ -222,13 +222,14 @@ function preparePWA(base,notify,watch=()=>{},suite=false){
     [hidden]{display:none!important}h2{font-size:16px;margin:0 0 9px}p{margin:8px 0;color:#dddce5}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
     .action{border:1px solid #ffffff38;border-radius:9px;background:#eee9ff;color:#24202e;padding:8px 12px;min-height:40px}.close{background:transparent;color:#fff}.status{font-size:12px;color:#c4c1d0}
     @media print{:host{display:none}}
-  </style><section class="panel" id="panel" aria-labelledby="title" hidden><h2 id="title"></h2><p id="message"></p><p class="status" id="status" role="status" aria-live="polite"></p><div class="actions"><button class="action" id="install" hidden></button><button class="action" id="update" hidden></button><button class="action close" id="close"></button></div></section><button class="open" id="open" aria-expanded="false" aria-controls="panel"></button>`;
+  </style><section class="panel" id="panel" aria-labelledby="title" hidden><h2 id="title"></h2><p id="message"></p><p class="status" id="status" role="status" aria-live="polite"></p><div class="actions"><button class="action" id="models">모델 다운로드</button><button class="action" id="install" hidden></button><button class="action" id="update" hidden></button><button class="action close" id="close"></button></div></section><button class="open" id="open" aria-expanded="false" aria-controls="panel"></button>`;
   const $ = id => shadow.getElementById(id);
   function draw() {
     $('title').textContent = words('앱으로 사용하기', 'Use as an app');
     $('open').textContent = pending ? words('새 버전 있음', 'Update available') : words('앱 설치', 'Install app');
     if(standalone()&&!pending&&!ready)$('open').textContent=words('오프라인 준비 상태','Offline status');
-    $('open').hidden = standalone() && !pending && ready;
+    $('open').hidden = false;
+    $('models').textContent=words('모델 다운로드','Download models');
     $('install').hidden = !installEvent || standalone();
     $('install').textContent = words('설치하기', 'Install');
     $('update').hidden = !pending;
@@ -245,6 +246,10 @@ function preparePWA(base,notify,watch=()=>{},suite=false){
   $('open').addEventListener('click', () => { const open = $('panel').hidden; $('panel').hidden = !open; $('open').setAttribute('aria-expanded', String(open)); if(open) $('close').focus(); });
   $('close').addEventListener('click', close);
   shadow.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+  $('models').addEventListener('click',()=>{
+    close();
+    document.dispatchEvent(new Event('illustracy-download'));
+  });
   $('install').addEventListener('click', async () => {
     if (!installEvent) return;
     const event = installEvent;
@@ -265,8 +270,14 @@ function preparePWA(base,notify,watch=()=>{},suite=false){
   window.addEventListener('offline', draw);
   new MutationObserver(draw).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   matchMedia('(display-mode: standalone)').addEventListener?.('change', draw);
-  function prepare(){
-    preparePWA(base,(text,ok)=>{detail=text;ready=ok;draw()},reg=>{if(reg!==registration)changed(reg)});
+  async function prepare(){
+    // The model download page starts PREPARE after an explicit choice.
+    try {
+      const reg=await navigator.serviceWorker.getRegistration(base.href);
+      if(reg?.scope===base.href && reg!==registration)changed(reg);
+    } catch {}
+    detail=words('오프라인 파일은 모델 다운로드에서 확인하세요.','Check offline files under Download models.');
+    draw();
   }
   function start(){
     if(document.querySelector('velvitty-pwa'))return;
