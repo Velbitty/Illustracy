@@ -29,7 +29,7 @@ Illustracy의 모델 8개는 총 약 210 MiB입니다. 2 MiB 단위로 저장하
 
 ## Illustracy 업데이트 인수인계
 
-[Illustracy 열기](https://illustracy.yeon.at/) · [설치 및 업데이트](https://illustracy.yeon.at/update.html)
+[Illustracy 열기](https://illustracy.yeony.app/) · [설치 및 업데이트](https://illustracy.yeony.app/update.html)
 
 Creative Suite는 앱의 독립 주소로 직접 연결합니다. 앱을 Suite에 다시 묶거나 `?open=` 경유 링크를 만들지 마세요. Suite에서 설치나 업데이트를 선택하면 앱의 `/update.html`을 엽니다.
 
@@ -41,7 +41,7 @@ Creative Suite는 앱의 독립 주소로 직접 연결합니다. 앱을 Suite�
 
 ### 모델 다운로드 확인
 
-- 온라인에서 모델이 없거나 일부만 저장된 경우와 앱 안에서 **모델 다운로드**를 누른 경우 모두 [같은 화면](https://illustracy.yeon.at/download.html?from=app)을 엽니다. `ILLUSTRACY_MODEL_STATUS`는 저장 여부만 확인하며 이때 모델을 미리 받지 않습니다. 화면과 브라우저의 뒤로가기로 편집기에 복귀하고 열려 있던 작업이 유지되는지 확인하세요.
+- 온라인에서 모델이 없거나 일부만 저장된 경우와 앱 안에서 **모델 다운로드**를 누른 경우 모두 [같은 화면](https://illustracy.yeony.app/download.html?from=app)을 엽니다. `ILLUSTRACY_MODEL_STATUS`는 저장 여부만 확인하며 이때 모델을 미리 받지 않습니다. 화면과 브라우저의 뒤로가기로 편집기에 복귀하고 열려 있던 작업이 유지되는지 확인하세요.
 - `download.html`은 `sw.js`의 `FILES`에 포함합니다. 모델 8개를 받다가 중단하고 브라우저를 종료한 뒤 같은 프로필에서 재개하세요. 완료된 파일은 다시 요청하지 않습니다. HTTP 206이면 누락된 2 MiB 구간부터 받고, HTTP 200이면 해당 파일을 통째로 다시 전송하되 검증된 구간은 재사용합니다.
 - 구간별 SHA-256과 파일 전체 SHA-256을 확인하고 오프라인에서 8개 파일이 모두 원본과 일치하는지 검사하세요. 전송량을 보고할 때는 서버의 응답 코드와 실제 전송량을 함께 기록하세요.
 
